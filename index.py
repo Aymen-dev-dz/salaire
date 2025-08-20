@@ -1,16 +1,24 @@
 import streamlit as st
 import pandas as pd
 import datetime
+import json
+import os
 
 st.set_page_config(page_title="💰 Objectif 3M DZD / mois", layout="wide")
 
+DATA_FILE = "transactions_data.json"   # fichier de sauvegarde interne
+
 # ------------------------------
-# Initialisation
+# Charger les données sauvegardées
 # ------------------------------
 if "transactions" not in st.session_state:
-    st.session_state.transactions = []
+    if os.path.exists(DATA_FILE):
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            st.session_state.transactions = json.load(f)
+    else:
+        st.session_state.transactions = []
 
-objectif_mensuel = 3_000_000   # 👉 objectif changé
+objectif_mensuel = 3_000_000
 mois_actuel = datetime.date.today().strftime("%B %Y")
 
 # ------------------------------
@@ -26,7 +34,10 @@ if st.sidebar.button("Ajouter"):
     st.session_state.transactions.append(
         {"date": str(date_txn), "type": type_txn, "montant": montant, "desc": desc}
     )
-    st.sidebar.success("✅ Ajouté !")
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(st.session_state.transactions, f, indent=2, ensure_ascii=False)
+    st.sidebar.success("✅ Ajouté et sauvegardé !")
+    st.rerun()
 
 # ------------------------------
 # Tableau + suppression
@@ -36,7 +47,6 @@ st.header(f"📊 Suivi — {mois_actuel}")
 if st.session_state.transactions:
     df = pd.DataFrame(st.session_state.transactions)
 
-    # Affichage avec index
     st.write("### Liste des opérations")
     for i, row in df.iterrows():
         col1, col2, col3, col4, col5 = st.columns([2, 2, 2, 4, 2])
@@ -46,7 +56,9 @@ if st.session_state.transactions:
         col4.write(row["desc"])
         if col5.button("🗑️ Supprimer", key=f"del_{i}"):
             st.session_state.transactions.pop(i)
-            st.experimental_rerun()
+            with open(DATA_FILE, "w", encoding="utf-8") as f:
+                json.dump(st.session_state.transactions, f, indent=2, ensure_ascii=False)
+            st.rerun()
 
     total_revenu = df[df["type"] == "Revenu"]["montant"].sum()
     total_depense = df[df["type"] == "Dépense"]["montant"].sum()
@@ -63,13 +75,11 @@ col1.metric("💵 Revenus", f"{total_revenu:,.0f} DZD")
 col2.metric("💸 Dépenses", f"{total_depense:,.0f} DZD")
 col3.metric("🏦 Épargne nette", f"{epargne:,.0f} DZD")
 
-# Progression
 progression = min((epargne / objectif_mensuel) * 100, 100)
 st.subheader(f"🎯 Objectif mensuel : {objectif_mensuel:,.0f} DZD")
 st.progress(int(progression))
 st.caption(f"Avancement : {progression:.2f}%")
 
-# Notification
 if epargne >= objectif_mensuel:
     st.success(f"🎉 Objectif atteint ! Surplus : {epargne - objectif_mensuel:,.0f} DZD")
 else:
